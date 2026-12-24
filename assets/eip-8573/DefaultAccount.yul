@@ -69,23 +69,16 @@ object "DefaultAccount" {
             // The account may have written the row before it moved to this code.
             if signedTransaction(68, length) { stop() }
 
-            let authenticator := shr(96, calldataload(68))
-            let dataLength := sub(length, 20)
-            mstore(0, shl(224, 0x36121e23)) // authenticateTransaction(bytes) of the authenticator
-            mstore(4, 0x20)
-            mstore(36, dataLength)
-            let size := copyPadded(68, 88, dataLength)
-            require(staticcall(gas(), authenticator, 0, size, 0, 32))
-            require(eq(returndatasize(), 32))
-            let id := mload(0)
-
-            // The keystore reverts for a zero id, which means that no key signed.
+            // The id is the hash of the signer. If `auth` holds more than a signer, the last check fails.
+            calldatacopy(0, 68, length)
+            let id := keccak256(0, length)
             mstore(0, shl(224, 0x994a1d77)) // addSigner(bytes32,bytes12,address)
             mstore(4, id)
             mstore(36, 0)
-            mstore(68, authenticator)
+            mstore(68, shr(96, calldataload(68))) // the verifier
             require(call(gas(), keystore(), 0, 0, 100, 0, 0))
 
+            // The new key must have signed the transaction, and its row must work.
             require(signedTransaction(68, length))
             stop()
         }
